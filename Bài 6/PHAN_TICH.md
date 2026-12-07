@@ -1,73 +1,83 @@
-# Phân Tích & Thiết Kế Module Xếp Pallet Vinamilk (`xep_pallet.py` & `main.py`)
+# Phân Tích Lỗi & Giải Pháp: Tính Năng Nhiều Điểm Dừng (`Route.insert`)
 
-## 1. Phân tích Input / Output & Xử lý Edge Cases
+## 1. Chạy tay lần chèn `"Chợ Lớn"` vào chỉ số `1` (Mã hiện tại)
 
-| Chức năng | Input | Output (Trường hợp thường) | Xử lý Edge Cases (Bẫy dữ liệu) |
-| :--- | :--- | :--- | :--- |
-| **1. Số cách xếp một dãy kệ** | Chiều dài `n` (`str` nhập từ bàn phím, hợp lệ: số nguyên `1..1000`). | • Nếu `n <= 400`: gọi `ways_cached(n)`.<br>• Nếu `n > 400`: gọi `ways_loop(n)`.<br>• In `Dãy <n> m có <kết quả> cách xếp (tính bằng <phương pháp>).` | • **Bẫy 1 (Cơ sở):** `n = 1` $\rightarrow$ `1`, `n = 2` $\rightarrow$ `2`.<br>• **Bẫy 2 (Dãy dài):** `n = 1000` dùng vòng lặp trả về số có `209` chữ số tức thì, không `RecursionError`. Nếu số chữ số `> 30`, thay giá trị bằng `số có <k> chữ số`.<br>• **Bẫy 3 (Ngoài khoảng):** Nhập chữ, số âm, `0` hoặc `> 1000` $\rightarrow$ in `Lỗi: Chiều dài phải là số nguyên từ 1 đến 1000 mét.` |
-| **2. Số lời gọi bản không nhớ** | Chiều dài `n` (`str` nhập từ bàn phím, hợp lệ: số nguyên `1..30`). | Gọi `count_calls(n)` (tính bằng công thức đệ quy $C(n) = 1 + C(n-1) + C(n-2)$) và in số lời gọi hàm. | • **Bẫy 1 (Cơ sở):** `count_calls(1) = 1`, `count_calls(2) = 1`.<br>• **Bẫy 3 (Ngoài khoảng):** Ngoài `1..30` hoặc không phải số nguyên $\rightarrow$ in `Lỗi: Chiều dài phải là số nguyên từ 1 đến 30 mét.` |
-| **3. Liệt kê các cách xếp** | Chiều dài `n` (`str` nhập từ bàn phím, hợp lệ: số nguyên `1..8`). | Gọi `layouts(n)` trả về danh sách các phương án xếp (ưu tiên nhánh đặt pallet `1` mét trước nhánh `2` mét). | • **Bẫy 4 (Không trùng):** Với `n = 8`, trả về đúng `34` phương án phân biệt.<br>• **Bẫy 3 (Ngoài khoảng):** Ngoài `1..8` hoặc không phải số nguyên $\rightarrow$ in `Lỗi: Chiều dài phải là số nguyên từ 1 đến 8 mét.` |
-| **4. Đo hiệu năng** | Không nhập thêm tham số (chạy cố định `n = 20, 24, 28`). | Xóa cache trước mỗi lần đo, tính thời gian (ms) của `ways_naive(n)` và `ways_cached(n)`, in bảng đối chiếu. | • Đảm bảo gọi `ways_cached.cache_clear()` trước mỗi mốc `n` để đo đúng thời gian tính mới từ đầu. |
-| **5. Thoát & Menu chính** | Lựa chọn menu (`"1"` đến `"5"`). | Thoát vòng lặp chương trình khi chọn `"5"`. | • **Bẫy 5 (Menu sai):** Nhập ngoài `1..5` $\rightarrow$ in `Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5.` và hiển thị lại menu. |
-
-### Luồng chương trình chính (`main.py`)
-
-```text
-LẶP VÔ HẠN:
-    IN menu chính (1..5)
-    NHẬP choice
-    NẾU choice == "1": kiểm tra số nguyên 1..1000 -> chọn ways_cached (n <= 400) hoặc ways_loop (n > 400) -> định dạng >30 chữ số -> IN kết quả
-    NGƯỢC LẠI NẾU choice == "2": kiểm tra số nguyên 1..30 -> gọi count_calls(n) -> IN kết quả
-    NGƯỢC LẠI NẾU choice == "3": kiểm tra số nguyên 1..8 -> gọi layouts(n) -> IN danh sách phương án
-    NGƯỢC LẠI NẾU choice == "4": lặp n trong [20, 24, 28], đo ways_naive và ways_cached (sau cache_clear) -> IN bảng ms
-    NGƯỢC LẠI NẾU choice == "5": THOÁT vòng lặp
-    NGƯỢC LẠI: IN "Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5."
-```
+* **Trạng thái ban đầu:** `_size = 3`, `_capacity = 4`, `_data = ['Đón khách', 'Bến Thành', 'Sân bay', None]`.
+* Gọi `route.insert(1, "Chợ Lớn")`, vòng lặp `for j in range(1, 3)` chạy qua các giá trị `j = 1` và `j = 2`:
+  * **Vòng 1 (`j = 1`):** Gán `_data[2] = _data[1]` (`'Bến Thành'`). 
+    $\rightarrow$ `_data = ['Đón khách', 'Bến Thành', 'Bến Thành', None]`. 
+    **Kết luận:** Chính vòng lặp này (`j = 1`) đã ghi đè và làm mất điểm dừng `"Sân bay"` tại ô chỉ số `2`.
+  * **Vòng 2 (`j = 2`):** Gán `_data[3] = _data[2]` (`'Bến Thành'`). 
+    $\rightarrow$ `_data = ['Đón khách', 'Bến Thành', 'Bến Thành', 'Bến Thành']`.
+* Kết thúc vòng lặp, gán `_data[1] = 'Chợ Lớn'` và tăng `_size = 4`:
+  $\rightarrow$ `_data = ['Đón khách', 'Chợ Lớn', 'Bến Thành', 'Bến Thành']`.
 
 ---
 
-## 2. Cây lời gọi của `ways_naive(5)` & Phân tích tốc độ tăng trưởng
+## 2. Viết lại vòng dịch đúng chiều & Chạy tay lại
 
-```text
-                        ways(5)
-                       /       \
-                ways(4)         ways(3)
-               /       \       /       \
-        ways(3)     ways(2)  ways(2)  ways(1)
-       /       \
-ways(2)         ways(1)
+### Vòng lặp đúng chiều
+Để không ghi đè dữ liệu chưa kịp dịch, vòng lặp phải chạy ngược từ cuối mảng (`_size`) lùi về `index + 1`:
+
+```python
+for j in range(self._size, index, -1):
+    self._data[j] = self._data[j - 1]
+    self.moves += 1
 ```
 
-* **Các lời gọi bị lặp lại:**
-  * `ways(3)` bị tính lại **2 lần**.
-  * `ways(2)` bị tính lại **3 lần**.
-  * `ways(1)` bị tính lại **2 lần**.
-  * Tổng cộng `ways_naive(5)` tốn **9 lời gọi hàm** (trong khi chỉ có 5 giá trị phân biệt từ 1 đến 5).
-
-* **Bảng số lời gọi của `ways_naive(n)`:**
-
-| Chiều dài $n$ | Số lời gọi `count_calls(n)` | Tỷ lệ tăng so với $n-1$ |
-| :--- | :--- | :--- |
-| **10** | `109` | — |
-| **20** | `13.529` | $\approx 1,618$ lần mỗi bước |
-| **25** | `150.049` | $\approx 1,618$ lần mỗi bước |
-| **30** | `1.664.079` | $\approx 1,618$ lần mỗi bước |
-
-* **Khi `n` tăng thêm 1, số lời gọi tăng bao nhiêu lần?**
-  Do công thức $C(n) = 1 + C(n-1) + C(n-2)$ tuân theo quy luật dãy Fibonacci, khi $n$ tăng thêm `1`, số lời gọi tăng xấp xỉ **tỷ lệ vàng** $\varphi = \frac{1 + \sqrt{5}}{2} \approx 1,618$ **lần** (độ phức tạp thời gian hàm mũ $O(\varphi^n) \approx O(1,618^n)$).
+### Chạy tay lại với `insert(1, "Chợ Lớn")`
+* **Trạng thái đầu:** `_size = 3`, `index = 1`, `_data = ['Đón khách', 'Bến Thành', 'Sân bay', None]`.
+* **Vòng 1 (`j = 3`):** `_data[3] = _data[2]` (`'Sân bay'`) 
+  $\rightarrow$ `_data = ['Đón khách', 'Bến Thành', 'Sân bay', 'Sân bay']` (`moves = 1`).
+* **Vòng 2 (`j = 2`):** `_data[2] = _data[1]` (`'Bến Thành'`) 
+  $\rightarrow$ `_data = ['Đón khách', 'Bến Thành', 'Bến Thành', 'Sân bay']` (`moves = 2`).
+* **Gán giá trị mới:** `_data[1] = 'Chợ Lớn'`, cập nhật `_size = 4` 
+  $\rightarrow$ `_data = ['Đón khách', 'Chợ Lớn', 'Bến Thành', 'Sân bay']`.
+* **Tổng số lần dịch (`moves`):** `2` lần.
 
 ---
 
-## 3. Cơ chế của `lru_cache`, giới hạn ngăn xếp & Số đo thực tế
+## 3. Nguyên nhân gây ra `IndexError` ở lần chèn thứ hai
 
-* **Vì sao `lru_cache` nhanh hơn (mỗi `n` tính mấy lần)?**
-  `functools.lru_cache` lưu trữ kết quả trả về của từng đối số `n` vào bảng băm (dictionary) trong bộ nhớ. Khi lời gọi đệ quy gặp lại một giá trị `n` đã tính trước đó, hàm lấy ngay kết quả từ cache trong $O(1)$ thay vì rẽ nhánh tính lại cây con. Nhờ đó, **mỗi giá trị từ $1$ đến $n$ chỉ được tính đúng 1 lần duy nhất**, giảm độ phức tạp thời gian từ $O(1,618^n)$ xuống còn $O(n)$.
-* **Vì sao `ways_cached` vẫn gặp `RecursionError` khi `n` lớn (ví dụ $n = 1.000$)?**
-  Để tính `ways_cached(1000)` khi cache đang trống, hàm phải gọi liên tiếp xuống `ways_cached(999)` $\rightarrow$ `ways_cached(998)` $\rightarrow \dots \rightarrow$ `ways_cached(1)` trước khi bất kỳ lời gọi nào kịp trả về kết quả. Chuỗi gọi lồng nhau này tạo ra **1.000 khung ngăn xếp (stack frames)** cùng lúc, vượt quá giới hạn độ sâu đệ quy mặc định của Python (`1.000` tầng, bao gồm cả các frame khởi động chương trình), dẫn đến lỗi `RecursionError`.
-* **Bảng số đo Chức năng 4 (đo thực tế trên môi trường Python):**
+* Sau lần chèn thứ nhất, mảng động đã đầy với **`_size = 4`** và **`_capacity = 4`** (các chỉ số hợp lệ của `_data` chỉ nằm trong khoảng từ `0` đến `3`).
+* Ở lần chèn thứ hai (`route.insert(-1, "Quận 3")`), mã hiện tại **không kiểm tra và mở rộng vùng lưu trữ (`_resize`)** trước khi thực hiện dịch chuyển phần tử.
+* Đồng thời, do `index = -1` chưa được chuẩn hóa về chỉ số dương tương ứng, vòng lặp `range(-1, 4)` chạy tới `j = 3` và thực hiện lệnh `self._data[3 + 1] = self._data[3]` (tức cố gắng ghi vào `_data[4]`), vượt quá kích thước thực tế của mảng `_data` và ném ra ngoại lệ `IndexError: list assignment index out of range`.
 
-| `n` | không nhớ (`ms`) | `lru_cache` (`ms`) |
-| :--- | :--- | :--- |
-| **20** | `2.246` | `0.0186` |
-| **24** | `15.339` | `0.0170` |
-| **28** | `104.952` | `0.0194` |
+---
+
+## 4. Xử lý chỉ số âm (`index < 0`)
+
+* **Mã hiện tại:** Không có nhánh xử lý cho trường hợp `index < 0`. Khi truyền `index = -1`, Python hiểu `-1` là phần tử cuối cùng của danh sách `_data` trong phép gán `self._data[-1] = value`, gây sai lệch hoàn toàn logic chèn.
+* **Theo đặc tả (tương tự `list.insert`):**
+  1. Nếu `index < 0`, cộng thêm độ dài hiện tại của lộ trình: `index += self._size`.
+  2. Nếu sau khi cộng mà `index` vẫn nhỏ hơn `0` (trường hợp `index < -len`), gán `index = 0` để chèn vào đầu lộ trình.
+* **Áp dụng cụ thể (khi `_size = 4`):**
+  * Với `index = -1`: `index = -1 + 4 = 3` $\rightarrow$ Chèn vào chỉ số `3` (ngay trước điểm cuối cùng hiện tại).
+  * Với `index = -99`: `index = -99 + 4 = -95 < 0` $\rightarrow$ Chuẩn hóa thành `index = 0` (chèn vào đầu lộ trình).
+
+---
+
+## 5. Bảng số tham chiếu phải dịch & Độ phức tạp Big-O
+
+Xét lộ trình có $n = 6$ điểm dừng, số tham chiếu cần dịch sang phải khi chèn tại vị trí `index` ($0 \le \text{index} \le n$) tuân theo công thức: $\text{moves} = n - \text{index}$.
+
+| Vị trí chèn (`index`) | Số tham chiếu phải dịch ($6 - \text{index}$) | Giải thích |
+| :--- | :---: | :--- |
+| `0` (Đầu lộ trình) | **6** | Toàn bộ 6 điểm hiện có đều phải lùi sang phải 1 vị trí. |
+| `2` (Giữa lộ trình) | **4** | Các điểm ở chỉ số `2, 3, 4, 5` (4 điểm) phải lùi sang phải 1 vị trí. |
+| `len` (`6` - Cuối lộ trình) | **0** | Ghi trực tiếp vào ô trống tại chỉ số `6`, không dịch phần tử nào. |
+
+### Độ phức tạp thuật toán (Big-O) của `insert`
+* **Trường hợp xấu nhất:** $O(n)$ — Xảy ra khi chèn vào đầu danh sách (`index = 0`) phải dịch chuyển toàn bộ $n$ phần tử sang phải, hoặc khi vùng lưu trữ đầy (`_size == _capacity`) phải gọi `_resize` để sao chép toàn bộ $n$ phần tử sang vùng nhớ mới.
+* **Trường hợp tốt nhất:** $O(1)$ — Xảy ra khi chèn vào cuối danh sách (`index >= len`) và mảng vẫn còn sức chứa (`_size < _capacity`), không cần dịch phần tử cũng như không cần cấp phát lại bộ nhớ.
+
+---
+
+## 6. Bốn bộ dữ liệu kiểm thử (Test Cases)
+
+| STT | Kịch bản thử | Trạng thái ban đầu | Thao tác gọi hàm | Kết quả mong đợi (`stops()`) | Kiểm tra trạng thái nội bộ |
+| :-: | :--- | :--- | :--- | :--- | :--- |
+| **1** | **Lộ trình rỗng** | `[]` (`_size=0, _cap=1`) | `insert(0, "Điểm A")` | `['Điểm A']` | `_size = 1`, `moves = 0` |
+| **2** | **Chèn khi đầy** | `['A', 'B']` (`_size=2, _cap=2`) | `insert(1, "X")` | `['A', 'X', 'B']` | `_capacity = 4`, `copies = 2`, `moves = 1` |
+| **3** | **Chỉ số âm** | `['A', 'B', 'C']` (`_size=3`) | `insert(-1, "X")` rồi `insert(-99, "Y")` | `['Y', 'A', 'B', 'X', 'C']` | `-1` thành `2`, `-99` thành `0` |
+| **4** | **Chỉ số vượt** | `['A', 'B']` (`_size=2`) | `insert(50, "Z")` | `['A', 'B', 'Z']` | `50` thành `2` (cuối), `moves = 0` |
