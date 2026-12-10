@@ -14,25 +14,25 @@ def money(amount):
     return f"{amount:,}".replace(",", ".") + "đ"
 
 
-class PendingQueue:
+class TransferQueue:
     def __init__(self):
         self.head = None
         self.tail = None
         self.size = 0
         self.next_id = 1
 
-    def _format_code(self, num):
-        return f"LC{num:04d}"
-
     def add_last(self, account, amount):
-        code = self._format_code(self.next_id)
+        """Thêm một lệnh mới vào cuối hàng đợi trong O(1), trả về mã lệnh."""
+        code = f"LC{self.next_id:04d}"
         self.next_id += 1
         new_node = Node(code, account, amount)
 
         if self.tail is None:
+            # Danh sách đang trống: node mới là cả head và tail
             self.head = new_node
             self.tail = new_node
         else:
+            # Nối trực tiếp vào sau tail hiện tại
             self.tail.next = new_node # type: ignore
             self.tail = new_node
 
@@ -40,13 +40,14 @@ class PendingQueue:
         return code
 
     def remove_first(self):
+        """Lấy và xóa lệnh ở đầu hàng đợi trong O(1), trả về Node bị lấy (hoặc None)."""
         if self.head is None:
             return None
 
         removed_node = self.head
         self.head = self.head.next
         if self.head is None:
-            # Đã lấy hết phần tử cuối cùng -> cập nhật tail về None
+            # Đã lấy hết node cuối cùng -> đưa tail về None
             self.tail = None
 
         removed_node.next = None
@@ -54,15 +55,17 @@ class PendingQueue:
         return removed_node
 
     def process_k(self, k):
+        """Xử lý tối đa k lệnh theo thứ tự FIFO, trả về danh sách các Node đã xử lý."""
         processed = []
-        count = min(k, self.size)
-        for _ in range(count):
+        limit = min(k, self.size)
+        for _ in range(limit):
             node = self.remove_first()
             if node is not None:
                 processed.append(node)
         return processed
 
     def total_amount(self):
+        """Tính tổng số tiền của các lệnh đang chờ."""
         total = 0
         curr = self.head
         while curr is not None:
@@ -71,6 +74,7 @@ class PendingQueue:
         return total
 
     def to_lines(self):
+        """Trả về danh sách chuỗi hiển thị các lệnh đang chờ."""
         if self.head is None:
             return ["Không có lệnh chờ."]
 
@@ -83,37 +87,40 @@ class PendingQueue:
 
 
 def is_valid_account(account):
-    clean = account.strip()
-    return len(clean) == 13 and clean.isdigit()
+    """Kiểm tra số tài khoản gồm đúng 13 chữ số."""
+    clean_acc = account.strip()
+    return len(clean_acc) == 13 and clean_acc.isdigit()
 
 
 def parse_valid_amount(raw_amount):
+    """Chuyển đổi và kiểm tra số tiền nguyên từ 10.000 đến 500.000.000."""
     text = raw_amount.strip()
     if text.startswith("+"):
         text = text[1:]
     if not text.isdigit():
         return None
-    val = int(text)
-    if val < 10_000 or val > 500_000_000:
+    amount = int(text)
+    if amount < 10_000 or amount > 500_000_000:
         return None
-    return val
+    return amount
 
 
 def make_line():
-    queue = PendingQueue()
+    """Tạo danh sách mẫu gồm 4 lệnh ban đầu."""
+    queue = TransferQueue()
     samples = [
         ("1500201234567", 2_500_000),
         ("3100205551234", 15_000_000),
         ("1500209876543", 750_000),
         ("5400201112223", 120_000_000),
     ]
-    for acc, amt in samples:
-        queue.add_last(acc, amt)
+    for account, amount in samples:
+        queue.add_last(account, amount)
     return queue
 
 
 def measure_memory_bytes():
-    """Đo số byte mỗi ô tham chiếu trong list và mỗi đối tượng Node trên máy hiện tại."""
+    """Đo số byte mỗi ô trong list và mỗi đối tượng Node trên máy hiện tại."""
     empty_list = []
     one_item_list = [None]
     list_slot_bytes = sys.getsizeof(one_item_list) - sys.getsizeof(empty_list)
@@ -124,23 +131,23 @@ def measure_memory_bytes():
 
 
 def benchmark_dequeue(sizes=(10_000, 20_000, 40_000)):
-    """So sánh thời gian lấy hết n phần tử từ đầu bằng list.pop(0) và PendingQueue.remove_first()."""
+    """So sánh thời gian rút hết n phần tử từ đầu bằng list.pop(0) và remove_first()."""
     results = []
     for n in sizes:
-        # 1. Dựng dữ liệu trước, chỉ bấm giờ lúc lấy hết bằng list.pop(0)
+        # Dựng list trước, chỉ tính giờ phần lấy hết từ đầu bằng pop(0)
         py_list = [i for i in range(n)]
         t0 = time.perf_counter()
         while py_list:
             py_list.pop(0)
         list_ms = (time.perf_counter() - t0) * 1000.0
 
-        # 2. Dựng dữ liệu trước, chỉ bấm giờ lúc lấy hết bằng remove_first()
-        linked_q = PendingQueue()
+        # Dựng danh sách liên kết trước, chỉ tính giờ phần lấy hết bằng remove_first()
+        linked_queue = TransferQueue()
         for _ in range(n):
-            linked_q.add_last("1500201234567", 100_000)
+            linked_queue.add_last("1500201234567", 100_000)
         t1 = time.perf_counter()
-        while linked_q.size > 0:
-            linked_q.remove_first()
+        while linked_queue.size > 0:
+            linked_queue.remove_first()
         linked_ms = (time.perf_counter() - t1) * 1000.0
 
         results.append((n, round(list_ms, 1), round(linked_ms, 1)))
