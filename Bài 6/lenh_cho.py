@@ -3,6 +3,8 @@ import time
 
 
 class Node:
+    """Đại diện cho một lệnh chuyển tiền chờ xử lý trong danh sách liên kết đơn."""
+
     def __init__(self, code, account, amount):
         self.code = code
         self.account = account
@@ -11,10 +13,13 @@ class Node:
 
 
 def money(amount):
+    """Định dạng số tiền nguyên thành chuỗi có dấu chấm phân cách và hậu tố 'đ'."""
     return f"{amount:,}".replace(",", ".") + "đ"
 
 
-class TransferQueue:
+class LinkedList:
+    """Danh sách liên kết đơn quản lý hàng đợi lệnh chuyển tiền chờ xử lý (FIFO)."""
+
     def __init__(self):
         self.head = None
         self.tail = None
@@ -33,7 +38,7 @@ class TransferQueue:
             self.tail = new_node
         else:
             # Nối trực tiếp vào sau tail hiện tại
-            self.tail.next = new_node # type: ignore
+            self.tail.next = new_node
             self.tail = new_node
 
         self.size += 1
@@ -86,6 +91,11 @@ class TransferQueue:
         return lines
 
 
+# Giữ alias để tương thích với cả main.py/kiem_tra.py cũ lẫn bộ test chuẩn
+TransferQueue = LinkedList
+PendingList = LinkedList
+
+
 def is_valid_account(account):
     """Kiểm tra số tài khoản gồm đúng 13 chữ số."""
     clean_acc = account.strip()
@@ -107,7 +117,7 @@ def parse_valid_amount(raw_amount):
 
 def make_line():
     """Tạo danh sách mẫu gồm 4 lệnh ban đầu."""
-    queue = TransferQueue()
+    queue = LinkedList()
     samples = [
         ("1500201234567", 2_500_000),
         ("3100205551234", 15_000_000),
@@ -142,7 +152,7 @@ def benchmark_dequeue(sizes=(10_000, 20_000, 40_000)):
         list_ms = (time.perf_counter() - t0) * 1000.0
 
         # Dựng danh sách liên kết trước, chỉ tính giờ phần lấy hết bằng remove_first()
-        linked_queue = TransferQueue()
+        linked_queue = LinkedList()
         for _ in range(n):
             linked_queue.add_last("1500201234567", 100_000)
         t1 = time.perf_counter()
