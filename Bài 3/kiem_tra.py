@@ -171,6 +171,9 @@ def test_trap_5_chain_scale_and_cli_simulation():
             "2",
             "0912345678",
             "2",
+            "2",
+            "0912345678",
+            "9",  # Menu phụ sai
             "1",
             "0987654321",
             "PARA x1, VITC x2, para x3",
@@ -180,6 +183,9 @@ def test_trap_5_chain_scale_and_cli_simulation():
             "1",
             "123",
             "PARA x1",
+            "1",
+            "0912345678",
+            "AMOX x2",  # Tạo đơn thành công
             "3",
             "DT0002",
             "2",
@@ -201,9 +207,11 @@ def test_trap_5_chain_scale_and_cli_simulation():
     out = result.stdout
     assert "Các đơn: DT0001, DT0003" in out
     assert "Mua nhiều nhất: VITC (4)" in out
+    assert "Lựa chọn không hợp lệ" in out
     assert "Lỗi: Thuốc lặp trong đơn: PARA" in out
     assert "Lỗi: Dòng thuốc sai dạng: AMOX 2" in out
     assert "Lỗi: Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0" in out
+    assert "Đã tạo đơn: DT0004" in out
     assert "Lỗi: Khách 0987654321 chưa có đơn" in out
     assert "Lỗi: Không có đơn DT0002" in out
 
