@@ -1,99 +1,104 @@
 
-# Phân tích và thiết kế: danh sách chờ nâng hạng Vietnam Airlines
+# Phân tích lỗi: báo cáo số đơn theo khung giờ
 
-## 1. Input / Output
+## 1. List gộp của mã hiện tại
 
-| Chức năng                           | Dữ liệu nhập (kiểu)                                                                         | Kết quả in ra khi hợp lệ                                                                                                                                                                             | Thông báo trong các bẫy                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Xem danh sách ưu tiên** | Lựa chọn `"1"` (`str`)                                                                    | Từng dòng `<stt>. <mã> <tên> \| <hạng> \| <điểm> điểm \| <giờ>` theo thứ tự ưu tiên giảm dần (không sửa `waitlist`)                                                                   | Bẫy 1: tra `TIER_RANK` để hạng không bị xếp theo bảng chữ cái.Bẫy 2: bằng hạng -> điểm cao trước; bằng điểm -> check-in sớm trước; bằng cả giờ -> mã nhỏ trước.Bẫy 3: không dùng `reverse=True`, chỉ đổi dấu điểm.Bẫy 5: 30.000 hành khách xếp xong < 2 giây.                                                                                                                    |
-| **2. Thêm hành khách chờ**  | Lựa chọn `"2"`; `code`, `name`, `tier_text`, `points_text`, `time_text` (`str`) | `Đã thêm <MÃ>` (mã viết hoa, hạng chuẩn hóa theo `TIERS`, thêm vào cuối `waitlist`)                                                                                                    | Kiểm tra theo đúng thứ tự:1. `Lỗi: Mã hành khách phải có dạng VN và 4 chữ số`2. `Lỗi: Hành khách đã trong danh sách chờ: <MÃ>`3. `Lỗi: Tên hành khách không được để trống`4. `Lỗi: Hạng thẻ phải là một trong: Bạch kim, Vàng, Titan, Bạc, Thường`5. `Lỗi: Điểm tích lũy phải là số nguyên từ 0 đến 10000000`6. `Lỗi: Giờ check-in phải có dạng HH:MM` |
-| **3. Cấp ghế Thương gia**   | Lựa chọn `"3"`; `seats_text` (`str`)                                                    | Dòng `Được nâng hạng:`, danh sách `k` người được cấp (theo thứ tự ưu tiên), và `Còn <n> hành khách chờ`. Những người còn lại giữ nguyên thứ tự đăng ký (Bẫy 4). | Danh sách trống: `Lỗi: Danh sách chờ đang trống`.Số ghế không phải số nguyên trong `1..n`: `Lỗi: Số ghế phải từ 1 đến <n>`.                                                                                                                                                                                                                                                                            |
-| **4. Thoát**                   | Lựa chọn `"4"` (`str`)                                                                    | `Tạm biệt!` và kết thúc chương trình                                                                                                                                                           | Nhập lựa chọn ngoài `1`–`4`: `Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 4.` và lặp lại menu.                                                                                                                                                                                                                                                                                                     |
-
-## 2. Luồng chương trình
-
-````text
-Bắt đầu
-  Khởi tạo waitlist = make_waitlist()
-  Lặp vô hạn:
-    Hiển thị menu chính (show_menu)
-    Đọc choice = input("Chọn chức năng (1-4): ").strip()
-    Nếu choice == "1":
-      Gọi show_rows(priority_list(waitlist))
-    Ngược lại nếu choice == "2":
-      Đọc code, name, tier_text, points_text, time_text
-      Thử:
-        added_code = add_passenger(waitlist, code, name, tier_text, points_text, time_text)
-        In "Đã thêm <added_code>"
-      Bắt ValueError as err:
-        In "Lỗi: <err>"
-    Ngược lại nếu choice == "3":
-      Đọc seats_text
-      Thử:
-        upgraded = upgrade(waitlist, seats_text)
-        In "Được nâng hạng:"
-        Gọi show_rows(upgraded)
-        In "Còn <len(waitlist)> hành khách chờ"
-      Bắt ValueError as err:
-        In "Lỗi: <err>"
-    Ngược lại nếu choice == "4":
-      In "Tạm biệt!"
-      Thoát vòng lặp
-    Ngược lại:
-      In "Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 4."
-Kết thúc
-````
-
-**Thứ tự kiểm tra trong `add_passenger`:** mã (`VN` + 4 chữ số) -> trùng mã -> tên không rỗng -> hạng thẻ (`check_tier`) -> điểm nguyên `0..10000000` -> giờ `HH:MM` (`00:00..23:59`). Lỗi nào gặp trước sẽ báo `ValueError` ngay.
-
-## 3. Khóa tuple, chạy tay
-
-### Khóa tuple của `priority_list`
+Trong mã cũ, `load_times(kho_a, kho_b)` dùng `return kho_a + kho_b` nên chỉ nối đuôi hai list mà không sắp xếp lại:
 
 ```python
-key=lambda row: (TIER_RANK[row[2]], -row[3], row[4], row[0])
+['07:05', '07:40', '08:00', '09:15', '10:00', '07:30', '08:00', '08:45', '10:00', '11:20']
 ```
 
-Trong đó mỗi phần tử `row` là `(mã, tên, hạng_thẻ, điểm, giờ_check_in)`. Python so sánh hai tuple theo thứ tự **từ trái sang phải** (so sánh từ điển):
+Cặp phần tử liền kề đầu tiên vi phạm thứ tự tăng dần là **`('10:00', '07:30')`** tại chỉ số **`4`** và **`5`** (vì `'10:00' > '07:30'`).
 
-1. `TIER_RANK[row[2]]`: số thứ tự hạng thẻ (`Bạch kim: 0`, `Vàng: 1`, `Titan: 2`, `Bạc: 3`, `Thường: 4`), tăng dần -> hạng cao đứng trước.
-2. `-row[3]`: điểm tích lũy đổi dấu, tăng dần -> điểm cao có số âm nhỏ hơn nên đứng trước.
-3. `row[4]`: giờ check-in định dạng cố định `HH:MM` (2 chữ số mỗi phần), tăng dần -> check-in sớm đứng trước.
-4. `row[0]`: mã hành khách `VNxxxx`, tăng dần -> mã nhỏ đứng trước khi cả 3 tiêu chí trước đều bằng nhau.
+## 2. Vị trí chèn trên list chưa xếp
 
-### Chạy tay trên 7 hành khách mẫu
+### Tính tay `bisect_left(legacy, "08:00")` trên list chưa xếp
 
-| Thứ tự sau xếp | Mã        | Tên   | Hạng thẻ | Điểm | Giờ      | Khóa tuple `(rank, -points, time, code)` |
-| ----------------: | ---------- | ------ | ---------- | -----: | --------- | ------------------------------------------- |
-|                 1 | `VN1003` | Chi    | Bạch kim  | 150000 | `07:20` | `(0, -150000, '07:20', 'VN1003')`         |
-|                 2 | `VN1007` | Khánh | Vàng      | 120000 | `07:05` | `(1, -120000, '07:05', 'VN1007')`         |
-|                 3 | `VN1004` | Dũng  | Vàng      |  88000 | `06:30` | `(1, -88000, '06:30', 'VN1004')`          |
-|                 4 | `VN1002` | Bình  | Vàng      |  88000 | `06:55` | `(1, -88000, '06:55', 'VN1002')`          |
-|                 5 | `VN1005` | Giang  | Titan      |  61000 | `06:10` | `(2, -61000, '06:10', 'VN1005')`          |
-|                 6 | `VN1001` | An     | Bạc       |  52000 | `06:40` | `(3, -52000, '06:40', 'VN1001')`          |
-|                 7 | `VN1006` | Hà    | Thường   |      0 | `06:05` | `(4, 0, '06:05', 'VN1006')`               |
+`legacy = ['07:05', '07:40', '08:00', '09:15', '10:00', '07:30', '08:00', '08:45', '10:00', '11:20']` (`len = 10`)
 
-Điểm cần chú ý: `VN1004` và `VN1002` cùng `rank = 1` (Vàng) và `-points = -88000`, nên Python tiếp tục so phần tử thứ 3 (`'06:30' < '06:55'`) và xếp `VN1004` trước `VN1002`.
+1. `lo = 0, hi = 10` -> `mid = 5`, `legacy[5] = '07:30' < '08:00'` -> `lo = 6`.
+2. `lo = 6, hi = 10` -> `mid = 8`, `legacy[8] = '10:00' >= '08:00'` -> `hi = 8`.
+3. `lo = 6, hi = 8` -> `mid = 7`, `legacy[7] = '08:45' >= '08:00'` -> `hi = 7`.
+4. `lo = 6, hi = 7` -> `mid = 6`, `legacy[6] = '08:00' >= '08:00'` -> `hi = 6`.
 
-## 4. Hai cách làm sai và kết quả sai
+Kết quả: **`bisect_left(legacy, "08:00") = 6`** (trong khi số đơn thực sự trước `08:00` chỉ là `3`).
 
-1. **So tên hạng thẻ như chuỗi:** `key=lambda r: (r[2], -r[3], r[4], r[0])`
+### Tính tay `bisect_left(fixed, "08:00")` trên list đã xếp đúng
 
-   - Kết quả thực tế: `VN1001(Bạc)`, `VN1003(Bạch kim)`, `VN1006(Thường)`, `VN1005(Titan)`, `VN1007(Vàng)`, `VN1004(Vàng)`, `VN1002(Vàng)`.
-   - Lý do sai: Python so theo mã Unicode của ký tự tiếng Việt (`"Bạc" < "Bạch kim" < "Thường" < "Titan" < "Vàng"`), nên **Bạc** đứng trước **Bạch kim** và **Thường** đứng trước cả **Titan** lẫn **Vàng**.
-2. **Dùng khóa `(TIER_RANK[r[2]], r[3], r[4])` kèm `reverse=True`:**
+`fixed = ['07:05', '07:30', '07:40', '08:00', '08:00', '08:45', '09:15', '10:00', '10:00', '11:20']` (`len = 10`)
 
-   - Kết quả thực tế: `VN1006(Thường, 0, 06:05)`, `VN1001(Bạc, 52000, 06:40)`, `VN1005(Titan, 61000, 06:10)`, `VN1007(Vàng, 120000, 07:05)`, `VN1002(Vàng, 88000, 06:55)`, `VN1004(Vàng, 88000, 06:30)`, `VN1003(Bạch kim, 150000, 07:20)`.
-   - Lý do sai: `reverse=True` đảo chiều **mọi** thành phần của tuple. Do đó hạng thẻ bị đảo ngược hoàn toàn (**Thường** lên đầu, **Bạch kim** xuống cuối), và giữa hai khách Vàng 88.000 điểm thì người check-in muộn hơn (`VN1002`, `06:55`) lại đứng trước người check-in sớm hơn (`VN1004`, `06:30`).
+1. `lo = 0, hi = 10` -> `mid = 5`, `fixed[5] = '08:45' >= '08:00'` -> `hi = 5`.
+2. `lo = 0, hi = 5` -> `mid = 2`, `fixed[2] = '07:40' < '08:00'` -> `lo = 3`.
+3. `lo = 3, hi = 5` -> `mid = 4`, `fixed[4] = '08:00' >= '08:00'` -> `hi = 4`.
+4. `lo = 3, hi = 4` -> `mid = 3`, `fixed[3] = '08:00' >= '08:00'` -> `hi = 3`.
 
-## 5. Big-O
+Kết quả: **`bisect_left(fixed, "08:00") = 3`** (đúng bằng 3 đơn `'07:05'`, `'07:30'`, `'07:40'`).
 
-Với $n$ là số hành khách trong danh sách chờ và $k$ là số ghế cần cấp ($1 \le k \le n$):
+**Giải thích:** `bisect_left` dùng tìm kiếm nhị phân và giả định mọi phần tử bên trái `mid` đều nhỏ hơn hoặc bằng `a[mid]`. Trên `legacy`, tại `mid = 5` có `'07:30' < '08:00'`, thuật toán loại bỏ luôn cả nửa trái `0..5` — vô tình bỏ qua cả `'08:00'`, `'09:15'`, `'10:00'` nằm trước đó. Do vậy vị trí chèn trả về không còn ý nghĩa là "số đơn trước 08:00".
 
-- **`priority_list(waitlist)`**: **$O(n \log n)$** thời gian và **$O(n)$** bộ nhớ phụ. Python dùng Timsort cho một lần gọi `sorted(...)`, mỗi phần tử chỉ tính khóa tuple đúng 1 lần ($O(1)$ mỗi lần tính khóa), không sửa danh sách gốc. *(Thực nghiệm với $n = 30{.}000$ hành khách trong `kiem_tra.py`: chạy xong trong khoảng **0,032 giây**, đạt yêu cầu dưới 2 giây.)*
-- **`upgrade(waitlist, seats_text)`**: **$O(n \log n)$** thời gian và **$O(n)$** bộ nhớ phụ.
-  - Gọi `priority_list(waitlist)`: $O(n \log n)$.
-  - Cắt `[:k]` và tạo tập `set` các mã được nâng hạng: $O(k)$.
-  - Lọc giữ lại những hành khách có mã không nằm trong tập `upgraded_codes` (tra cứu `set` là $O(1)$ trung bình): $O(n)$, đồng thời giữ nguyên thứ tự đăng ký ban đầu.
-  - Tổng chi phí: $O(n \log n + k + n) = O(n \log n)$.
-- **Vì sao tra `TIER_RANK[tier]` là $O(1)$**: `TIER_RANK` là một `dict` của Python được cài đặt bằng **bảng băm (hash table)**. Khi tra `TIER_RANK[row[2]]`, Python băm trực tiếp chuỗi tên hạng để nhảy tới đúng ô nhớ tương ứng thay vì duyệt tuần tự qua từng hạng thẻ trong `TIERS`, nên thời gian tra cứu trung bình không phụ thuộc vào số lượng hạng thẻ.
+## 3. Ngày chỉ có một kho
+
+Mỗi kho tự gửi danh sách **đã xếp tăng dần**. Khi ngày chỉ có một kho (kho kia rỗng), phép nối `kho_a + []` hoặc `[] + kho_b` vẫn bảo toàn nguyên vẹn thứ tự tăng dần của list gốc, nên `bisect` hoạt động đúng về mặt thứ tự. (Tuy nhiên lỗi đếm trùng ở biên do `bisect_right` trong `count_in_window` vẫn có thể xảy ra nếu có đơn đúng vào giờ biên.)
+
+## 4. Lỗi đếm trùng ở biên
+
+Sau khi sửa `load_times` thành `sorted(kho_a + kho_b)` nhưng **chưa** sửa `count_in_window`, dòng gây sai là:
+
+```python
+return bisect_right(times, end) - bisect_left(times, start)
+```
+
+| Giờ        | bisect_left | bisect_right |
+| ----------- | ----------: | -----------: |
+| `"08:00"` |           3 |            5 |
+| `"10:00"` |           7 |            9 |
+| `"12:00"` |          10 |           10 |
+
+Với `bisect_right(times, end)`:
+
+- `07:00 - 08:00`: `bisect_right("08:00") - bisect_left("07:00") = 5 - 0 = 5` đơn (đếm thừa 2 đơn `08:00`).
+- `08:00 - 10:00`: `bisect_right("10:00") - bisect_left("08:00") = 9 - 3 = 6` đơn (đếm thừa 2 đơn `10:00`).
+- `10:00 - 12:00`: `bisect_right("12:00") - bisect_left("10:00") = 10 - 7 = 3` đơn.
+- Tổng ba khung = `5 + 6 + 3 = 14 / 10` (chênh đúng 4 đơn so với thực tế do 2 đơn `08:00` và 2 đơn `10:00` đều bị đếm hai lần).
+
+## 5. Quy ước [start, end) và hàm bisect
+
+- **`bisect_left(times, x)`** trả về số phần tử có giá trị **nhỏ hơn hẳn** `x` (`t < x`).
+- Với khung nửa mở **`[start, end)`** (gồm `start`, không gồm `end`), số đơn cần đếm là số phần tử thỏa `start <= t < end`:
+
+  $$
+  \text{count} = |\{t : t < \text{end}\}| - |\{t : t < \text{start}\}| = \text{bisect\_left}(times, end) - \text{bisect\_left}(times, start)
+  $$
+
+  Nhờ cùng dùng `bisect_left`, phần tử bằng `08:00` không nằm trong khung `07:00 - 08:00` mà nằm đúng ở khung `08:00 - 10:00`. Hai khung liền nhau `[a, b)` và `[b, c)` luôn triệt tiêu `bisect_left(b)` ở giữa nên không bao giờ đếm trùng.
+- Nếu quy ước đổi thành đoạn đóng **`[start, end]`** (gồm cả `start` lẫn `end`), ta cần đếm các phần tử thỏa `start <= t <= end`, khi đó dùng:
+
+  ```python
+  bisect_right(times, end) - bisect_left(times, start)
+  ```
+
+## 6. Gộp bằng sorted hay merge
+
+Giả sử hai kho có $m$ và $n$ đơn (tổng $N = m + n$):
+
+- **`sorted(kho_a + kho_b)`**: trong trường hợp tổng quát có độ phức tạp **$O((m + n) \log(m + n))$**. Trong thực tế Python, Timsort phát hiện sẵn 2 đoạn tăng dần (runs) nên chạy rất nhanh gần $O(m + n)$ và chỉ mất một dòng mã ngắn gọn.
+- **Hàm `merge` (trộn hai list đã xếp, Session 17)**: duyệt tuyến tính bằng hai con trỏ, độ phức tạp đảm bảo **$O(m + n)$** cả trong trường hợp xấu nhất, và cũng không sửa hai list đầu vào.
+
+Cả hai đều có độ phức tạp bộ nhớ phụ **$O(m + n)$** vì trả về list mới.
+
+## 7. Độ phức tạp
+
+Hàm `count_in_window(times, start, end)` chỉ thực hiện phép so sánh biên `start > end` và đúng **2 lần gọi `bisect_left`** (tìm kiếm nhị phân trên mảng $n$ phần tử), không có vòng lặp duyệt từng đơn.
+
+Do đó độ phức tạp thời gian là **$O(\log n)$**, bộ nhớ phụ **$O(1)$**.
+
+## 8. Bộ dữ liệu thử
+
+| Dữ liệu                                                                   | Kết quả mong đợi                                                        | Kết quả sau khi sửa                        |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------- |
+| Khung rỗng `[08:00, 08:00)` trên `times` mẫu                         | `0`                                                                       | `0`                                         |
+| Khung sai `[10:00, 08:00)` trên `times` mẫu                           | `Khung giờ không hợp lệ: 10:00 - 08:00`                               | `Khung giờ không hợp lệ: 10:00 - 08:00` |
+| List rỗng `[]`, khung `[07:00, 12:00)`                                 | `0`                                                                       | `0`                                         |
+| Hai khung liền nhau phủ cả buổi `[07:00, 09:00)` + `[09:00, 12:00)` | `10` (bằng `len(times)`)                                               | `10`                                        |
+| Giờ trùng đúng biên `[08:00, 10:00)` trên `times` mẫu            | `4` (gồm hai `08:00`, `08:45`, `09:15`; không gồm hai `10:00`) | `4`                                         |
