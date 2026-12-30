@@ -1,107 +1,124 @@
-# Hệ thống tra sao kê theo khoảng ngày của BIDV
+# Lỗi đối soát hai khoản đặt cọc gộp trong một lần chuyển khoản trên iVIVU
 
-### 1. Bối cảnh & Vấn đề
+### 1. Bối cảnh nghiệp vụ
 
-![Khách hàng BIDV tra sao kê theo khoảng ngày trên ứng dụng](minh_hoa.png)
+![Khoản chuyển 1800 bị báo khớp với một đơn 900 tính hai lần; cuối tháng đối soát chạy mãi không xong.](minh_hoa.png)
 
-*Khách hàng BIDV tra sao kê theo khoảng ngày trên ứng dụng*
+*Khoản chuyển 1800 bị báo khớp với một đơn 900 tính hai lần; cuối tháng đối soát chạy mãi không xong.*
 
-Ứng dụng **BIDV SmartBanking** cho khách tra sao kê "từ ngày … đến ngày …". Sổ giao dịch của mỗi tài khoản **luôn xếp theo ngày**; trong cùng ngày, giao dịch giữ thứ tự phát sinh.
+Bạn là kỹ sư phần mềm trong nhóm kế toán của iVIVU, nền tảng đặt phòng khách sạn và tour trực tuyến.
 
-Bản cũ `period_scan` (có sẵn) duyệt cả sổ ở mỗi lần tra. Tài khoản doanh nghiệp có hàng trăm nghìn giao dịch nên màn hình sao kê chậm hẳn. Đội kỹ thuật muốn tìm **hai mốc của khoảng ngày bằng `bisect`** (Session 19) trên list ngày song song `dates`, rồi lấy lát cắt; ngày đầu và ngày cuối của khoảng **đều được tính**. Trước khi thay, cần **đo** để thấy chênh lệch thật.
+Đại lý du lịch thường **gộp tiền đặt cọc của hai đơn** vào một lần chuyển khoản mà không ghi mã đơn. Kế toán có sổ đặt cọc trong ngày: `amounts[k]` là số tiền (nghìn đồng) của đơn thứ k, theo **thứ tự ghi sổ**, chưa xếp, và kế toán cần **đúng vị trí trong sổ** để đánh dấu đã thu. Màn hình "Đối soát" gọi `find_two_deposits(amounts, transfer)` để tìm hai đơn khác nhau có tổng tiền đặt cọc bằng đúng khoản chuyển.
 
-Bạn xây dựng module **"BIDV Statement CLI"**.
+Xếp lại sổ để dùng hai con trỏ sẽ làm mất vị trí gốc, nên nhóm chọn cách **duyệt một lượt với bảng băm** của Lesson 03, đặc tả:
 
-### 2. Yêu cầu nghiệp vụ
+- Đầu vào: list số tiền (có thể rỗng, có thể có hai đơn cùng số tiền) và khoản chuyển.
+- Đầu ra: `((i, j), số khoản đã xét)` với `i < j`, hoặc `(None, số khoản đã xét)`.
+- Giải thuật: B1 tạo từ điển rỗng `seen` (số tiền → vị trí); B2 lấy lần lượt từng khoản, tăng số khoản đã xét; B3 tính số còn thiếu `need = transfer - amounts[j]`; B4 `need` có trong `seen` thì trả `(seen[need], j)`; B5 chưa có thì ghi khoản đang xét vào `seen`; hết sổ thì trả `None`.
+- Sổ cuối tháng có hàng chục nghìn đơn, mỗi lần đối soát phải xong trong 2 giây.
 
-Lớp `Statement` giữ `rows` (bộ `(ngày, mã, số tiền, nội dung)`) và `dates` (ngày tương ứng); hai list luôn khớp nhau và luôn xếp theo ngày. Số tiền âm là tiền ra. Mã mới là `GD` và 4 chữ số, tăng dần.
+Hàm `report(amounts, transfer)` tạo dòng đối soát.
 
-- **Chức năng 1 — Xem sao kê.**
+Kịch bản kiểm tra (đoạn cuối tệp): sổ sáu đơn `[900, 350, 1250, 600, 350, 800]`; khoản chuyển 1500 và 1600 (có cặp), 700 (hai đơn cùng đặt cọc 350), 1800 (không khớp: chỉ có một đơn 900); và sổ rỗng.
 
-- **Chức năng 2 — Thêm giao dịch** (ngày, số tiền nguyên khác 0 từ -500.000.000 đến 500.000.000, nội dung 1 đến 30 ký tự): cùng ngày thì đứng sau các giao dịch đã có; in `Đã thêm <mã> ở vị trí <i>` (từ 0).
-
-- **Chức năng 3 — Tra theo khoảng ngày**: in các giao dịch và `Có <k> giao dịch | tiền vào <…> | tiền ra <…>`.
-
-- **Chức năng 4 — Đo so sánh**: sổ giả n = 20.000, 40.000, 80.000 giao dịch, cùng 200 khoảng ngày ngẫu nhiên; in thời gian của `period_scan` và của `bounds`.
-
-- **Chức năng 5 — Thoát.**
-
-Thông báo lỗi (in sau `Lỗi: `): `Ngày phải có dạng YYYY-MM-DD`, `Khoảng ngày không hợp lệ: <từ> - <đến>`, `Số tiền phải là số nguyên khác 0, từ -500000000 đến 500000000`, `Nội dung phải có từ 1 đến 30 ký tự`.
-
-Màn hình mẫu (đoạn đầu; phím gõ vào hiện sau dấu hai chấm, `[menu chính]` là menu được in lại):
+Kết quả đúng cần hiển thị:
 
 ```plaintext
-===== BIDV - SAO KÊ TÀI KHOẢN =====
-1. Xem sao kê
-2. Thêm giao dịch
-3. Tra giao dịch theo khoảng ngày
-4. Đo so sánh hai cách tra
-5. Thoát
-Chọn chức năng (1-5): 1
-2026-12-01 | GD0001 | 15.000.000đ | Nhận lương
-2026-12-01 | GD0002 | -350.000đ | Thanh toán điện
-2026-12-03 | GD0003 | -1.200.000đ | Chuyển khoản
-2026-12-05 | GD0004 | -89.000đ | Mua sắm online
-2026-12-05 | GD0005 | 2.000.000đ | Nhận chuyển khoản
-2026-12-05 | GD0006 | -45.000đ | Cà phê
-2026-12-08 | GD0007 | -5.000.000đ | Gửi tiết kiệm
-2026-12-10 | GD0008 | -150.000đ | Nạp điện thoại
-
-[menu chính]
-Chọn chức năng (1-5): 2
-Ngày (YYYY-MM-DD): 2026-12-05
-Số tiền (âm là tiền ra): -120000
-Nội dung: Ăn trưa
-Đã thêm GD0009 ở vị trí 6
-
-[menu chính]
-Chọn chức năng (1-5): 2
-Ngày (YYYY-MM-DD): 2026-12-05
-Số tiền (âm là tiền ra): 1.5
-Nội dung: Lỗi
-Lỗi: Số tiền phải là số nguyên khác 0, từ -500000000 đến 500000000
-
-[... các lượt sau: thêm dữ liệu sai, nhập menu sai, thoát ...]
+Chuyển khoản 1500: đơn 0 và 3 (900 + 600), xét 4 khoản
+Chuyển khoản 1600: đơn 1 và 2 (350 + 1250), xét 3 khoản
+Chuyển khoản 700: đơn 1 và 4 (350 + 350), xét 5 khoản
+Chuyển khoản 1800: không khớp hai đơn nào, xét 6 khoản
+Chuyển khoản 1500: không khớp hai đơn nào, xét 0 khoản
 ```
 
-Chức năng 4 in dạng sau (máy soạn đề, Python 3.13.18):
+### 2. Vấn đề hiện tại
+
+Kế toán và nhóm vận hành phản ánh:
+
+- Khoản chuyển 1800 được báo khớp "đơn 0 và 0": đơn 900 bị tính hai lần, kế toán đánh dấu thu đủ trong khi đại lý còn thiếu 900.
+- Khoản chuyển 700 được báo khớp "đơn 1 và 1" sau 2 khoản, trong khi hai đơn đặt cọc 350 nằm ở vị trí 1 và 4.
+- Cuối tháng, đối soát trên sổ 60.000 đơn chạy rất lâu rồi bị hệ thống ngắt, dù hàm chỉ có một vòng lặp.
+- Khoản 1500 và 1600 vẫn ra đúng, nên lỗi không bị phát hiện khi kiểm thử.
+
+Nhắc lại kiến thức (Lesson 03):
+
+- Tra trước, ghi sau: lúc tra, cấu trúc ghi nhớ chỉ được chứa các phần tử **đứng trước** phần tử đang xét, nếu không một phần tử sẽ ghép với chính nó.
+- `need in seen` với `seen` là list phải dò từng phần tử: n lần tra tốn tới 0 + 1 + ... + (n - 1) phép so, tức O(n²), bằng vét cạn. Với từ điển, mỗi lần tra trung bình O(1).
+- Hàm "trông như" duyệt một lượt chưa chắc là O(n): phải xét chi phí của từng thao tác bên trong vòng lặp.
+
+### 3. Mã nguồn hiện tại (Legacy Code)
+
+Toàn bộ tệp `doi_soat_dat_coc.py` trong thư mục khởi đầu (đoạn cuối tệp là kịch bản chạy thử):
+
+```python
+def find_two_deposits(amounts, transfer):
+    # Duyệt một lượt, nhớ các khoản đã gặp.
+    # Trả ((i, j), số khoản đã xét) hoặc (None, số khoản đã xét).
+    seen = []
+    steps = 0
+    for j in range(len(amounts)):
+        steps += 1
+        seen.append(amounts[j])
+        need = transfer - amounts[j]
+        if need in seen:
+            return (seen.index(need), j), steps
+    return None, steps
+
+
+def report(amounts, transfer):
+    # Dòng đối soát cho kế toán.
+    orders, steps = find_two_deposits(amounts, transfer)
+    if orders is None:
+        return f"Chuyển khoản {transfer}: không khớp hai đơn nào, xét {steps} khoản"
+    i, j = orders
+    return f"Chuyển khoản {transfer}: đơn {i} và {j} ({amounts[i]} + {amounts[j]}), xét {steps} khoản"
+
+
+if __name__ == "__main__":
+    amounts = [900, 350, 1250, 600, 350, 800]
+    for transfer in [1500, 1600, 700, 1800]:
+        print(report(amounts, transfer))
+    print(report([], 1500))
+```
+
+Kết quả hiển thị trên Console:
 
 ```plaintext
-n | duyệt cả sổ (ms) | bisect (ms)
-20000 | 229.1 | 0.47
-40000 | 501.8 | 0.44
-80000 | 1108.5 | 0.76
+Chuyển khoản 1500: đơn 0 và 3 (900 + 600), xét 4 khoản
+Chuyển khoản 1600: đơn 1 và 2 (350 + 1250), xét 3 khoản
+Chuyển khoản 700: đơn 1 và 1 (350 + 350), xét 2 khoản
+Chuyển khoản 1800: đơn 0 và 0 (900 + 900), xét 1 khoản
+Chuyển khoản 1500: không khớp hai đơn nào, xét 0 khoản
 ```
 
-### 3. Edge Cases (Bẫy dữ liệu)
-
-**Bẫy 1 — Nhiều giao dịch cùng ngày ở hai đầu.** Khoảng 2026-12-01 đến 2026-12-05 có đủ 6 giao dịch, gồm cả hai giao dịch ngày 01 và ba giao dịch ngày 05.
-
-**Bẫy 2 — Khoảng không có giao dịch.** Ngày 06 đến 07, hoặc cả tháng 11: `Có 0 giao dịch`, tổng 0đ; sổ rỗng cũng vậy.
-
-**Bẫy 3 — Khoảng ngược, ngày sai.** Báo lỗi, không in giao dịch nào.
-
-**Bẫy 4 — Thêm giao dịch ngày cũ.** Chèn đúng chỗ, sau các giao dịch cùng ngày; `dates` luôn khớp `rows`; lỗi thì không thêm và không tăng số mã.
-
-**Bẫy 5 — Tài khoản doanh nghiệp.** 20.000 lần tra trên 200.000 giao dịch trong 2 giây; `bounds` không dùng `for`, `while`.
+Đối chiếu với kết quả đúng: khoản 700 và 1800 bị ghép một đơn với chính nó; hai khoản đầu đúng. Ngoài ra, test dữ liệu lớn trong `test_doi_soat_dat_coc.py` không qua vì quá thời gian. Sổ đặt cọc không đổi, nên cả hai lỗi nằm trong `find_two_deposits`.
 
 ### 4. Yêu cầu
 
-**(1) Phân tích và thiết kế (viết vào `PHAN_TICH.md`)**
+Với vai trò kỹ sư phần mềm của nhóm, hãy thực hiện:
 
-- Input/Output của từng chức năng, trong trường hợp thường và trong từng bẫy; luồng chương trình (mã giả hoặc các bước).
-- Chọn `bisect_left`/`bisect_right` cho ngày đầu, ngày cuối của khoảng và cho vị trí thêm giao dịch; bảng hai mốc của các khoảng trong Bẫy 1 và 2.
-- Vì sao cần list `dates` riêng thay vì tìm thẳng trên `rows`; cái giá phải trả khi thêm giao dịch.
-- Bảng số đo chức năng 4 trên máy bạn (ghi phiên bản Python); Big-O của `period_scan` và `bounds`; nhận xét khi n gấp đôi.
+**(1) Phân tích lỗi** (trả lời vào `PHAN_TICH.md`)
 
-**(2) Triển khai code**
+- Chạy tay mã hiện tại với khoản chuyển 700: ghi từng vòng gồm `j`, `amounts[j]`, nội dung `seen` **lúc tra**, `need`, kết quả tra.
+- Dòng nào làm một đơn bị ghép với chính nó? Lỗi trái với bước nào của giải thuật? Vì sao khoản 1500 và 1600 không lộ ra lỗi này?
+- Với sổ 60.000 đơn không có cặp nào khớp, mã hiện tại thực hiện khoảng bao nhiêu phép so trong các lần `need in seen`? Vì sao hàm chỉ có một vòng `for` mà vẫn là O(n²)?
+- Sau khi đổi sang từ điển, vì sao phải ghi `seen[amounts[j]] = j` (số tiền → vị trí) chứ không chỉ ghi số tiền?
+- Chạy tay lại khoản 700 sau khi sửa cả hai lỗi: hàm dừng ở `j` nào, trả về gì?
+- Sổ có hai đơn cùng 350 ở vị trí 1 và 4. Khi `j = 4`, `seen[350]` đang là bao nhiêu? Nếu sổ có ba đơn 350 thì hàm trả cặp nào?
+- Độ phức tạp thời gian và bộ nhớ phụ của hàm sau khi sửa; so với hai con trỏ, vì sao ở đây không xếp sổ rồi dùng hai con trỏ?
+- Ghi năm bộ dữ liệu thử: sổ rỗng; một đơn; hai đơn cùng số tiền; khoản chuyển bằng hai lần một đơn duy nhất; không có cặp. Kèm kết quả mong đợi và kết quả chạy thật.
 
-- Viết các hàm trong `sao_ke.py` (giữ tên, tham số; hàm "Có sẵn" giữ nguyên) và chương trình menu trong `main.py`. Hàm nghiệp vụ không gọi `input()`, `print()`.
-- Thông báo đúng từng chữ như đề; không dừng vì lỗi ở bất kỳ thao tác nào; tên biến snake_case, có chú thích.
-- `python kiem_tra.py` đạt cả 4 mục (mục cuối tự chạy `main.py`, gõ một loạt lựa chọn có cả dữ liệu sai, và kiểm tra các thông báo của đề).
+**(2) Sửa lỗi**
+
+- Sửa `find_two_deposits` trong `doi_soat_dat_coc.py` đúng đặc tả: kết quả đúng và đủ nhanh. Không đổi tên hàm, tham số, chuỗi thông báo; không xếp lại `amounts`; không dùng vòng lặp lồng nhau.
+- Không sửa đoạn chạy thử.
+- Chạy `python doi_soat_dat_coc.py` phải in đúng phần "Kết quả đúng cần hiển thị" ở mục 1.
+- Chạy `pytest -q` phải xanh cả 5 test.
 
 ### 5. Quy định nộp bài
 
-1. Tạo kho GitHub riêng, đặt tên `[Tên Lớp]_IT301_Session20_TH05`. Tải thư mục khởi đầu tại https://github.com/cuongtm191221/it301-bai-tap-ve-nha/tree/main/session-20-thuc-hanh-cli/bai-05 rồi chép các tệp vào kho: `sao_ke.py`, `main.py`, `kiem_tra.py`, `PHAN_TICH.md`.
-2. Mức AI: AI-0 (tự làm, không dùng AI).
-3. Đưa bài làm lên kho và nộp đường dẫn kho lên hệ thống.
+1. Tạo một kho GitHub riêng cho bài này, đặt tên theo mẫu `[Tên Lớp]_IT301_Session21_Ex05`.
+2. Tải thư mục khởi đầu tại https://github.com/cuongtm191221/it301-bai-tap-ve-nha/tree/main/session-21-ky-thuat-tren-cau-truc-tuyen-tinh/bai-05 rồi chép các tệp vào kho: `doi_soat_dat_coc.py`, `test_doi_soat_dat_coc.py`, `PHAN_TICH.md`.
+3. Điền phần phân tích vào `PHAN_TICH.md`, sửa mã trong `doi_soat_dat_coc.py`.
+4. Mức AI của bài: AI-0 (tự làm, không dùng AI).
+5. Đưa bài làm lên kho và nộp đường dẫn kho lên hệ thống.

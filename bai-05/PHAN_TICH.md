@@ -1,77 +1,77 @@
+# Phân tích lỗi: đối soát hai khoản đặt cọc
 
-# Phân tích và thiết kế: sao kê BIDV
+## 1. Chạy tay mã hiện tại (khoản chuyển 700)
 
-## 1. Input / Output
+Với `amounts = [900, 350, 1250, 600, 350, 800]` và `transfer = 700`:
 
-| Chức năng                                    | Dữ liệu nhập (kiểu)                                     | Kết quả in ra khi hợp lệ                                                                                                                         | Thông báo trong các bẫy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Xem sao kê**                       | Lựa chọn `"1"` (`str`)                                | In toàn bộ `statement.rows` theo dạng `<ngày>                                                                                                  | <mã>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| **2. Thêm giao dịch**                  | `date_text`, `amount_text`, `note` (`str`)          | Chèn vào đúng vị trí theo ngày (sau các giao dịch cùng ngày), tăng `next_no`, in `Đã thêm <mã> ở vị trí <i>` (chỉ số từ 0) | **Bẫy 4 (ngày cũ / cùng ngày):** chèn đúng chỗ, sau các giao dịch cùng ngày; `dates` luôn khớp `rows`.Ngày sai: `Lỗi: Ngày phải có dạng YYYY-MM-DD`.Số tiền sai (`0`, chữ, `1.5`, ngoài `-500000000..500000000`, `--5`): `Lỗi: Số tiền phải là số nguyên khác 0, từ -500000000 đến 500000000`.Nội dung rỗng hoặc >30 ký tự: `Lỗi: Nội dung phải có từ 1 đến 30 ký tự`. Dữ liệu sai thì không thêm và không tăng `next_no`. |
-| **3. Tra giao dịch theo khoảng ngày** | `start_text`, `end_text` (`str` dạng `YYYY-MM-DD`) | In các giao dịch trong `[start, end]` và dòng `Có <k></k> giao dịch                                                                          | tiền vào <…>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| **4. Đo so sánh hai cách tra**        | Lựa chọn `"4"` (`str`)                                | In bảng `n                                                                                                                                          | duyệt cả sổ (ms)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **5. Thoát / nhập sai menu**           | Lựa chọn `"5"` hoặc chuỗi khác (`str`)             | `"5"`: in `Sổ có <n> giao dịch. Tạm biệt!` và kết thúc                                                                                   | Nhập khác `1`–`5`: `Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5.`                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| j | amounts[j] | seen lúc tra | need             | Có trong seen?       |
+| - | ---------- | ------------- | ---------------- | --------------------- |
+| 0 | 900        | [900]         | 700 - 900 = -200 | Không                |
+| 1 | 350        | [900, 350]    | 700 - 350 = 350  | Có (tại vị trí 1) |
 
-## 2. Luồng chương trình
+Ở vòng `j = 1`, `seen.index(350)` trả về `1` nên hàm trả về `((1, 1), 2)` — ghép đơn 1 với chính nó.
 
-```text
-Bắt đầu main()
-  1. Khởi tạo statement = Statement(make_rows())
-     (gồm rows, dates = [r[0] for r in rows], next_no = len(rows) + 1)
-  2. Lặp vô hạn:
-     a. Gọi show_menu(), đọc choice
-     b. Nếu choice == "1": gọi show_rows(statement.rows)
-     c. Nếu choice == "2":
-        - try: đọc date_text, amount_text, note
-               gọi code, insert_idx = statement.add(date_text, amount_text, note)
-               in "Đã thêm <code> ở vị trí <insert_idx>"
-        - except ValueError: in "Lỗi: <thông báo>"
-     d. Nếu choice == "3":
-        - try: đọc start_text, end_text
-               lấy found_rows = statement.period(start_text, end_text)
-               tính total_in, total_out và in show_rows(found_rows)
-               in "Có <k> giao dịch | tiền vào <money(total_in)> | tiền ra <money(total_out)>"
-        - except ValueError: in "Lỗi: <thông báo>"
-     e. Nếu choice == "4":
-        - In tiêu đề "n | duyệt cả sổ (ms) | bisect (ms)"
-        - Gọi benchmark() và in từng dòng "n | scan_ms | bisect_ms"
-     f. Nếu choice == "5":
-        - In "Sổ có <len(statement.rows)> giao dịch. Tạm biệt!" và thoát vòng lặp
-     g. Khác: in "Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5."
-```
+## 2. Lỗi ghép một đơn với chính nó
 
-## 3. Chọn bisect_left / bisect_right; bảng hai mốc
+- **Dòng gây lỗi:** Dòng `seen.append(amounts[j])` nằm **trước** hai dòng `need = transfer - amounts[j]` và `if need in seen:`.
+- **Trái với bước nào của giải thuật:** Trái với **bước B4 và B5** (nguyên tắc *tra trước, ghi sau*). Lúc tra `need`, cấu trúc `seen` chỉ được chứa các phần tử đứng trước `j`. Khi ghi `amounts[j]` vào trước rồi mới tra, nếu `transfer == 2 * amounts[j]` thì phần tử đang xét sẽ tự khớp với chính nó.
+- **Vì sao khoản 1500 và 1600 không lộ lỗi này:**
+  - Với `transfer = 1500`: nửa khoản chuyển là `750`, không có trong sổ. Hai đơn khớp là `900` (j = 0) và `600` (j = 3).
+  - Với `transfer = 1600`: nửa khoản chuyển là `800`, tuy có trong sổ nhưng nằm ở cuối (`j = 5`), trong khi hàm đã tìm thấy cặp `(1, 2)` (`350 + 1250`) và dừng sớm ở `j = 2`.
 
-- **Mốc đầu khoảng (`start_date`):** dùng **`bisect_left(self.dates, start_date)`** để tìm chỉ số của giao dịch **đầu tiên** có ngày `>= start_date`, không bỏ sót các giao dịch cùng ngày ở đầu khoảng.
-- **Mốc sau cuối khoảng (`end_date`):** dùng **`bisect_right(self.dates, end_date)`** để tìm chỉ số ngay **sau** giao dịch cuối cùng có ngày `<= end_date`, nhờ đó khi cắt `self.rows[left_idx:right_idx]` sẽ giữ đủ mọi giao dịch cùng ngày ở cuối khoảng.
-- **Vị trí thêm giao dịch (`date`):** dùng **`bisect_right(self.dates, date)`** để giao dịch mới cùng ngày luôn đứng **sau** các giao dịch đã có của ngày đó (giữ đúng thứ tự phát sinh).
+## 3. Vì sao một vòng lặp mà vẫn O(n²)
 
-### Bảng hai mốc trên dữ liệu mẫu (8 giao dịch, chỉ số `0..7`)
+- Với sổ `n = 60.000` đơn không có cặp nào khớp, do mã cũ ghi vào `seen` **trước** khi tra, nên ở vòng thứ `j` (`j = 0..n-1`) danh sách `seen` có `j + 1` phần tử và `need in seen` phải quét hết cả `j + 1` phần tử đó.
+- Tổng số phép so sánh trong các lần `need in seen`:
 
-`dates` = `["2026-12-01", "2026-12-01", "2026-12-03", "2026-12-05", "2026-12-05", "2026-12-05", "2026-12-08", "2026-12-10"]`
+  $$
+  1 + 2 + 3 + \dots + 60\,000 = \frac{60\,000 \times 60\,001}{2} = 1\,800\,030\,000 \approx 1{,}8 \text{ tỷ phép so sánh}
+  $$
 
-| Khoảng ngày                                      | `left = bisect_left(dates, start)` | `right = bisect_right(dates, end)` | Số giao dịch (`right - left`) | Các mã trả về                  |
-| -------------------------------------------------- | ------------------------------------ | ------------------------------------ | --------------------------------- | ---------------------------------- |
-| **Bẫy 1:** `2026-12-01` → `2026-12-05` | `0`                                | `6`                                | `6`                             | `GD0001`..`GD0006`             |
-| **Bẫy 1:** `2026-12-05` → `2026-12-05` | `3`                                | `6`                                | `3`                             | `GD0004`, `GD0005`, `GD0006` |
-| **Bẫy 2:** `2026-12-06` → `2026-12-07` | `6`                                | `6`                                | `0`                             | `[]`                             |
-| **Bẫy 2:** `2026-11-01` → `2026-11-30` | `0`                                | `0`                                | `0`                             | `[]`                             |
-| **Bẫy 2:** sổ rỗng `dates = []`         | `0`                                | `0`                                | `0`                             | `[]`                             |
+  (nếu tra trước khi ghi sẽ là $0 + 1 + \dots + 59\,999 = 1\,799\,970\,000$, vẫn xấp xỉ $1{,}8$ tỷ).
+- Dù chỉ có một vòng `for`, thao tác `need in seen` trên kiểu `list` phải duyệt tuần tự $O(n)$ phần tử bên trong mỗi lần lặp (và `seen.index(need)` khi tìm thấy cũng tốn $O(n)$). Chi phí tổng là $n \times O(n) = O(n^2)$.
 
-## 4. List dates song song
+## 4. Ghi gì vào từ điển
 
-- **Vì sao cần `dates` riêng:** trong `rows`, mỗi phần tử là tuple `(ngày, mã, số tiền, nội dung)`. Nếu gọi trực tiếp `bisect_left(rows, (date,))` hoặc `bisect_right(rows, (date,))`, `bisect_right` sẽ bị sai với các ngày trùng vì tuple ngắn `(date,)` luôn nhỏ hơn tuple dài `(date, mã, số tiền, nội dung)`. List `dates` song song chỉ chứa chuỗi ngày `YYYY-MM-DD`, nên `bisect_left`/`bisect_right` so sánh trực tiếp chuỗi ngày (chính xác và nhanh hơn, không phải tạo tuple tạm hay truyền `key`).
-- **Cái giá phải trả khi thêm giao dịch:** phải duy trì đồng bộ hai list (`self.dates.insert(insert_idx, date)` và `self.rows.insert(insert_idx, ...)`), tốn thêm bộ nhớ lưu `dates` và mỗi lần chèn vào giữa sổ phải dịch chuyển phần tử ở cả hai list nên độ phức tạp thêm giao dịch vẫn là **$O(n)$**.
+Sau khi đổi `seen` sang từ điển (`dict`), cần ghi `seen[amounts[j]] = j` (ánh xạ **số tiền → vị trí**) chứ không chỉ lưu mỗi số tiền (ví dụ dùng `set`), vì:
 
-## 5. Số đo và Big-O
+- Màn hình đối soát của kế toán cần trả về **chỉ số gốc `(i, j)`** của hai đơn trong sổ để đánh dấu đã thu.
+- Nếu chỉ lưu số tiền, ta chỉ kiểm tra được *có tồn tại* cặp khớp hay không mà không thể lấy lại vị trí `i` của đơn đã gặp trước đó.
 
-Phiên bản Python, máy đo: **Python 3.11.2** (môi trường Linux sandbox VM, `queries = 200`, `seed = 20`).
+## 5. Chạy tay sau khi sửa (khoản chuyển 700)
 
-| `n` (số giao dịch) | `period_scan` — duyệt cả sổ (ms) | `Statement.bounds` — `bisect` (ms) | Tỉ lệ nhanh hơn |
-| ---------------------- | -------------------------------------- | --------------------------------------- | ------------------ |
-| `20000`              | `186.0`                              | `0.58`                                | ~`321` lần      |
-| `40000`              | `426.7`                              | `0.56`                                | ~`762` lần      |
-| `80000`              | `898.0`                              | `0.60`                                | ~`1497` lần     |
+Với `amounts = [900, 350, 1250, 600, 350, 800]` và `transfer = 700`:
 
-- **Big-O của `period_scan`:** **$O(n)$** cho mỗi lần tra (duyệt hết cả sổ). Với $q$ lần tra: **$O(q \cdot n)$**.
-- **Big-O của `bounds`:** **$O(\log n)$** cho mỗi lần tra (gồm 2 lần tìm kiếm nhị phân trên `dates`). Với $q$ lần tra: **$O(q \cdot \log n)$**. (Khi cắt lát bằng `period`, độ phức tạp là $O(\log n + k)$ với $k$ là số giao dịch trong khoảng.)
-- **Nhận xét khi `n` gấp đôi:** thời gian của `period_scan` tăng xấp xỉ **gấp đôi** (`186.0` → `426.7` → `898.0` ms), đúng với tăng trưởng tuyến tính $O(n)$. Trong khi đó thời gian của `bounds` gần như **không đổi** (`0.58` → `0.56` → `0.60` ms), vì $\log_2(n)$ chỉ tăng thêm 1 bước so sánh mỗi khi `n` tăng gấp đôi.
+| j | amounts[j] | seen lúc tra                         | need | Có trong seen?         | seen sau khi ghi                      |
+| - | ---------- | ------------------------------------- | ---- | ----------------------- | ------------------------------------- |
+| 0 | 900        | `{}`                                | -200 | Không                  | `{900: 0}`                          |
+| 1 | 350        | `{900: 0}`                          | 350  | Không                  | `{900: 0, 350: 1}`                  |
+| 2 | 1250       | `{900: 0, 350: 1}`                  | -550 | Không                  | `{900: 0, 350: 1, 1250: 2}`         |
+| 3 | 600        | `{900: 0, 350: 1, 1250: 2}`         | 100  | Không                  | `{900: 0, 350: 1, 1250: 2, 600: 3}` |
+| 4 | 350        | `{900: 0, 350: 1, 1250: 2, 600: 3}` | 350  | Có (`seen[350] = 1`) | Dừng ngay                            |
+
+Hàm dừng ở **`j = 4`** và trả về **`((1, 4), 5)`**.
+
+## 6. Sổ có nhiều đơn cùng số tiền
+
+- Sổ có hai đơn cùng `350` ở vị trí `1` và `4`: khi xét tới `j = 4`, giá trị `seen[350]` đang là **`1`** (vị trí của đơn `350` đầu tiên). Hàm trả về `((1, 4), 5)`.
+- Nếu sổ có **ba** đơn `350` (giả sử ở các vị trí `p < q < r`): khi `j = p` hàm ghi `seen[350] = p`; đến `j = q` hàm tra `need = 350` thấy đã có trong `seen` nên lập tức trả về **cặp hai đơn đầu tiên `((p, q), q + 1)`** và không bao giờ duyệt tới đơn thứ ba `r`.
+
+## 7. Độ phức tạp, so với hai con trỏ
+
+- **Sau khi sửa (dùng `dict` / bảng băm):**
+  - Thời gian: trung bình **$O(n)$** (duyệt một vòng `for`, mỗi lần tra/ghi từ điển trung bình $O(1)$). Với `60.000` đơn, chạy thực tế mất khoảng **0,011 giây** (đáp ứng yêu cầu dưới 2 giây).
+  - Bộ nhớ phụ: **$O(n)$** để lưu tối đa `n` cặp `(số tiền → vị trí)` trong `seen`.
+- **So với hai con trỏ:**
+  - Kỹ thuật hai con trỏ yêu cầu mảng đã sắp xếp, tốn $O(n \log n)$ để sắp xếp.
+  - Quan trọng hơn, **xếp lại `amounts` làm mất vị trí gốc** trong sổ đặt cọc — kế toán không còn đánh dấu đúng đơn cần thu. Nếu muốn giữ vị trí gốc khi dùng hai con trỏ thì phải tạo thêm list chứa cặp `(số tiền, vị trí gốc)`, lúc đó vẫn tốn $O(n)$ bộ nhớ phụ mà thời gian lại chậm hơn ($O(n \log n)$ so với $O(n)$).
+
+## 8. Bộ dữ liệu thử
+
+| Trường hợp                                    | Dữ liệu (`amounts`, `transfer`)       | Kết quả mong đợi | Kết quả sau khi sửa |
+| ------------------------------------------------ | ------------------------------------------- | -------------------- | ---------------------- |
+| Sổ rỗng                                        | `([], 1500)`                              | `(None, 0)`        | `(None, 0)`          |
+| Một đơn                                       | `([900], 1800)`                           | `(None, 1)`        | `(None, 1)`          |
+| Hai đơn cùng số tiền                        | `([350, 350], 700)`                       | `((0, 1), 2)`      | `((0, 1), 2)`        |
+| Chuyển khoản bằng 2 lần một đơn duy nhất | `([900, 350, 1250, 600, 350, 800], 1800)` | `(None, 6)`        | `(None, 6)`          |
+| Không có cặp khớp                            | `([900, 350, 1250, 600, 350, 800], 5000)` | `(None, 6)`        | `(None, 6)`          |
